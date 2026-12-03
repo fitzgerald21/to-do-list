@@ -16,14 +16,81 @@ interface MNode {
   hidden: number; // collapsed descendants count
   x: number;
   y: number;
+  h: number; // box height (grows when the label wraps)
+  label2: Label;
 }
 
 const COL_W = 230;
-const ROW_H = 38;
+const GAP = 10; // vertical space between boxes
 const NODE_W = 196;
-const NODE_H = 28;
+const NODE_H = 28; // height of a one-line box
+
+/** Label sizing: full size, then slightly smaller, then wrap onto more lines at the smaller size. */
+const FONT_FULL = 12.5;
+const FONT_SMALL = 11;
+const PAD_Y = 6;
+
+interface Label {
+  size: number;
+  lines: string[];
+  lineH: number;
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+let fontFamily = "";
+function textWidth(text: string, size: number, weight: number): number {
+  if (measureCtx === undefined) {
+    try {
+      measureCtx = document.createElement("canvas").getContext("2d");
+    } catch {
+      measureCtx = null;
+    }
+    fontFamily = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+  }
+  if (!measureCtx) return text.length * size * 0.56;
+  measureCtx.font = `${weight} ${size}px ${fontFamily}`;
+  return measureCtx.measureText(text).width;
+}
+
+function wrap(text: string, maxW: number, size: number, weight: number): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (textWidth(next, size, weight) <= maxW) {
+      cur = next;
+      continue;
+    }
+    if (cur) lines.push(cur);
+    // A single word wider than the box: break it by characters.
+    cur = "";
+    for (const ch of word) {
+      if (cur && textWidth(cur + ch, size, weight) > maxW) {
+        lines.push(cur);
+        cur = ch;
+      } else cur += ch;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
 
 const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+const EMPTY_LABEL: Label = { size: FONT_FULL, lines: [""], lineH: 15 };
+
+const labelCache = new Map<string, Label>();
+function fitLabel(text: string, maxW: number, weight: number): Label {
+  const key = `${weight}|${maxW}|${text}`;
+  const hit = labelCache.get(key);
+  if (hit) return hit;
+  let out: Label;
+  if (textWidth(text, FONT_FULL, weight) <= maxW) out = { size: FONT_FULL, lines: [text], lineH: 15 };
+  else out = { size: FONT_SMALL, lines: wrap(text, maxW, FONT_SMALL, weight), lineH: 13.5 };
+  if (labelCache.size > 2000) labelCache.clear();
+  labelCache.set(key, out);
+  return out;
+}
 
 /** Where the add panel will put things: "space:listId" like placeOptions, or a task to add sub-tasks under. */
 type AddTarget = { place: string } | { taskId: string };
@@ -134,6 +201,8 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
       hidden: 0,
       x: 0,
       y: 0,
+      h: NODE_H,
+      label2: EMPTY_LABEL,
     });
     const taskNodes = (space: Space, listId: string | null): MNode[] =>
       sortTasks(
@@ -149,7 +218,7 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
           .map(listNode)
           .filter((x): x is MNode => !!x),
       ];
-      return collapse({ key: l.id, label: l.name, kind: "list", color: listColor(lists, l.id), children: kids, hidden: 0, x: 0, y: 0 });
+      return collapse({ key: l.id, label: l.name, kind: "list", color: listColor(lists, l.id), children: kids, hidden: 0, x: 0, y: 0, h: NODE_H, label2: EMPTY_LABEL });
     };
     const spaceNode = (space: Space): MNode => {
       const sp = SPACES.find((s) => s.id === space)!;
@@ -159,7 +228,7 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
           .map(listNode)
           .filter((x): x is MNode => !!x),
       ];
-      return collapse({ key: space, label: `${sp.emoji} ${sp.name}`, kind: "space", color: sp.color, children: kids, hidden: 0, x: 0, y: 0 });
+      return collapse({ key: space, label: `${sp.emoji} ${sp.name}`, kind: "space", color: sp.color, children: kids, hidden: 0, x: 0, y: 0, h: NODE_H, label2: EMPTY_LABEL });
     };
     const countAll = (n: MNode): number => n.children.reduce((s, c) => s + 1 + countAll(c), 0) + n.hidden;
     function collapse(n: MNode): MNode {
@@ -172,23 +241,46 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
 
     let root: MNode;
     if (scope.kind === "all")
-      root = { key: "root", label: "✨ Everything", kind: "root", color: "var(--accent)", children: SPACES.map((s) => spaceNode(s.id)), hidden: 0, x: 0, y: 0 };
+      root = { key: "root", label: "✨ Everything", kind: "root", color: "var(--accent)", children: SPACES.map((s) => spaceNode(s.id)), hidden: 0, x: 0, y: 0, h: NODE_H, label2: EMPTY_LABEL };
     else if (scope.kind === "space") root = spaceNode(scope.space);
     else {
       const l = lists.find((x) => x.id === scope.id);
-      root = (l && listNode(l)) ?? { key: "none", label: "Empty", kind: "root", color: "var(--accent)", children: [], hidden: 0, x: 0, y: 0 };
+      root = (l && listNode(l)) ?? { key: "none", label: "Empty", kind: "root", color: "var(--accent)", children: [], hidden: 0, x: 0, y: 0, h: NODE_H, label2: EMPTY_LABEL };
     }
 
+    // Size each box to its label: shrink the text a little first, then wrap and grow taller.
+    const size = (n: MNode) => {
+      const weight = n.kind === "task" ? 400 : n.kind === "list" ? 600 : 700;
+      const left = n.task ? 24 : 12;
+      const right = n.task ? 36 : 12; // room for the score
+      const text = n.label + (n.hidden ? ` (+${n.hidden})` : "");
+      n.label2 = fitLabel(text, NODE_W - left - right, weight);
+      n.h = Math.max(NODE_H, Math.ceil(n.label2.lines.length * n.label2.lineH + PAD_Y * 2));
+      n.children.forEach(size);
+    };
+    size(root);
+
     // Tidy horizontal layout: leaves stacked, parents centred on children.
-    let row = 0;
+    let cursor = 0;
+    const shift = (n: MNode, dy: number) => {
+      n.y += dy;
+      n.children.forEach((c) => shift(c, dy));
+    };
     const place = (n: MNode, depth: number) => {
       n.x = depth * COL_W;
       if (!n.children.length) {
-        n.y = row++ * ROW_H;
+        n.y = cursor;
+        cursor += n.h + GAP;
         return;
       }
+      const start = cursor;
       n.children.forEach((c) => place(c, depth + 1));
-      n.y = (n.children[0].y + n.children[n.children.length - 1].y) / 2;
+      const first = n.children[0];
+      const last = n.children[n.children.length - 1];
+      n.y = (first.y + last.y + last.h) / 2 - n.h / 2;
+      // A tall parent over few children: push the whole branch down so it doesn't overlap the one above.
+      if (n.y < start) shift(n, start - n.y);
+      cursor = Math.max(cursor, n.y + n.h + GAP);
     };
     place(root, 0);
     return root;
@@ -211,7 +303,7 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
     const w = el.clientWidth;
     const h = el.clientHeight;
     const maxX = Math.max(...nodes.map((n) => n.x)) + NODE_W;
-    const maxY = Math.max(...nodes.map((n) => n.y)) + NODE_H;
+    const maxY = Math.max(...nodes.map((n) => n.y + n.h));
     const k = Math.min(1.2, Math.max(0.25, Math.min((w - 40) / maxX, (h - 40) / maxY)));
     setView({ k, x: 20, y: Math.max(20, (h - maxY * k) / 2) });
   };
@@ -320,9 +412,9 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
           {edges.map(([a, b]) => {
             const x1 = a.x + NODE_W;
-            const y1 = a.y + NODE_H / 2;
+            const y1 = a.y + a.h / 2;
             const x2 = b.x;
-            const y2 = b.y + NODE_H / 2;
+            const y2 = b.y + b.h / 2;
             const mx = (x1 + x2) / 2;
             return <path key={a.key + b.key} className="map-edge" style={{ stroke: b.color }} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`} />;
           })}
@@ -354,15 +446,22 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
                 }}
               >
                 <line className="drop-line before" x1={0} x2={NODE_W} y1={-4} y2={-4} />
-                <line className="drop-line after" x1={0} x2={NODE_W} y1={NODE_H + 4} y2={NODE_H + 4} />
-                <rect width={NODE_W} height={NODE_H} rx={n.kind === "task" ? 6 : 14} />
-                {st && <circle cx={12} cy={NODE_H / 2} r={5} fill={st.color} />}
-                <text x={t ? 24 : 12} y={NODE_H / 2 + 4.5}>
-                  {trunc(n.label, t ? 22 : 24)}
-                  {n.hidden ? ` (+${n.hidden})` : ""}
+                <line className="drop-line after" x1={0} x2={NODE_W} y1={n.h + 4} y2={n.h + 4} />
+                <rect width={NODE_W} height={n.h} rx={n.kind === "task" ? 6 : 14} />
+                {st && <circle cx={12} cy={n.h / 2} r={5} fill={st.color} />}
+                <text className="map-label" style={{ fontSize: n.label2.size }}>
+                  {n.label2.lines.map((line, i) => (
+                    <tspan
+                      key={i}
+                      x={t ? 24 : 12}
+                      y={(n.h - n.label2.lines.length * n.label2.lineH) / 2 + n.label2.lineH * (i + 0.5) + n.label2.size * 0.36}
+                    >
+                      {line}
+                    </tspan>
+                  ))}
                 </text>
                 {t && s !== null && (
-                  <text x={NODE_W - 14} y={NODE_H / 2 + 4.5} textAnchor="end" className="map-score" fill={scoreColor(s)}>
+                  <text x={NODE_W - 14} y={n.h / 2 + 4.5} textAnchor="end" className="map-score" fill={scoreColor(s)}>
                     {s}
                   </text>
                 )}
@@ -371,7 +470,7 @@ export function MindMapView({ scope, tasks, onOpen }: ViewProps) {
                     className="map-add"
                     role="button"
                     aria-label={`Add under ${n.label}`}
-                    transform={`translate(${NODE_W},${NODE_H / 2})`}
+                    transform={`translate(${NODE_W},${n.h / 2})`}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();

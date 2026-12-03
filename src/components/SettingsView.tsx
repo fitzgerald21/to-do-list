@@ -105,7 +105,7 @@ export function SettingsView({ user }: { user: User | null }) {
     const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), lists, tasks, meta }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `brain-dump-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `to-do-list-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };

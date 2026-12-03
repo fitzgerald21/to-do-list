@@ -156,7 +156,7 @@ async function callOpenAICompatible(
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${key}`,
-          ...(provider === "openrouter" ? { "HTTP-Referer": location.origin, "X-Title": "Brain Dump To-Do" } : {}),
+          ...(provider === "openrouter" ? { "HTTP-Referer": location.origin, "X-Title": "To Do List" } : {}),
         },
         body: JSON.stringify(body),
       });

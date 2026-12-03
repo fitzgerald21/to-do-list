@@ -144,7 +144,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={28} height={28} />
-        <span>Brain Dump</span>
+        <span>To Do List</span>
       </div>
       <div className="tree">
         <div className={`tree-item top ${isActive({ kind: "all" }) ? "active" : ""}`}>

@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
       manifest: {
-        name: "Brain Dump — To-Do",
-        short_name: "Brain Dump",
+        name: "To Do List",
+        short_name: "To Do List",
         description: "Voice-first to-do list for work and personal life",
         theme_color: "#0f172a",
         background_color: "#0f172a",

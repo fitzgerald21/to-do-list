@@ -21,7 +21,7 @@ export function AuthScreen({ deniedEmail }: { deniedEmail?: string }) {
     <div className="auth">
       <div className="auth-card">
         <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={64} height={64} />
-        <h1>Brain Dump</h1>
+        <h1>To Do List</h1>
         {deniedEmail ? (
           <>
             <p className="muted">{deniedEmail} doesn't have access to this app.</p>

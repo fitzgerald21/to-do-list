@@ -1,4 +1,4 @@
-# Brain Dump: a voice-first to-do list
+# To Do List: a voice-first to-do list
 
 Open it on your phone, tap the mic, and say what's on your mind:
 

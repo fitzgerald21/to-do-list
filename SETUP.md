@@ -4,7 +4,7 @@ The app is published at **<https://fitzgerald21.github.io/to-do-list/>**. Every 
 
 ## Firebase: the shared project
 
-Brain Dump lives in the **`come-back-fitz21`** Firebase project, shared with Come back, Little Bites, One Line a Day and Recipe Book. It has its own web app registration ("Brain Dump"). Its config is stored as `VITE_FIREBASE_…` repository variables (**Settings → Secrets and variables → Actions → Variables**), and in `.env.local` for local work. These values aren't secrets: access is controlled by the rules and the authorized domains.
+To Do List (originally called Brain Dump) lives in the **`come-back-fitz21`** Firebase project, shared with Come back, Little Bites, One Line a Day and Recipe Book. It has its own web app registration ("Brain Dump"). Its config is stored as `VITE_FIREBASE_…` repository variables (**Settings → Secrets and variables → Actions → Variables**), and in `.env.local` for local work. These values aren't secrets: access is controlled by the rules and the authorized domains.
 
 Sharing the project comes with four rules:
 
