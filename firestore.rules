@@ -1,6 +1,6 @@
 rules_version = '2';
-// SHARED FILE: this database serves every app in the come-back-fitz21 Firebase project (Come back, Little Bites, One Line a Day, Recipe Book and Brain Dump).
-// Firestore has one ruleset per database, so keep this file IDENTICAL in all five repos; deploying from any one is then safe.
+// SHARED FILE: this database serves every app in the come-back-fitz21 Firebase project (Come back, Little Bites, One Line a Day, Recipe Book, Brain Dump and People Map).
+// Firestore has one ruleset per database, so keep this file IDENTICAL in all six repos; deploying from any one is then safe.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -64,6 +64,37 @@ service cloud.firestore {
       allow read, write: if isBrainDump(uid);
     }
     function isBrainDump(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email == 'fitzgeraldryan21@gmail.com' && request.auth.token.email_verified == true;
+    }
+
+    // --- People Map: people, relationships and notes under the owner's own uid, and only for the allowed account ---
+    match /users/{uid}/people/{id} {
+      allow read, delete: if isPeopleMap(uid);
+      allow create, update: if isPeopleMap(uid)
+        && request.resource.data.id == id
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 100
+        && request.resource.data.facts is list && request.resource.data.facts.size() <= 200;
+    }
+    match /users/{uid}/relationships/{id} {
+      allow read, delete: if isPeopleMap(uid);
+      allow create, update: if isPeopleMap(uid)
+        && request.resource.data.id == id
+        && request.resource.data.a is string
+        && request.resource.data.b is string
+        && request.resource.data.type is string;
+    }
+    match /users/{uid}/notes/{id} {
+      allow read, delete: if isPeopleMap(uid);
+      allow create, update: if isPeopleMap(uid)
+        && request.resource.data.id == id
+        && request.resource.data.body is string && request.resource.data.body.size() <= 20000
+        && request.resource.data.personIds is list
+        && request.resource.data.personIds.size() > 0 && request.resource.data.personIds.size() <= 200;
+    }
+    function isPeopleMap(uid) {
       return request.auth != null && request.auth.uid == uid
         && request.auth.token.email == 'fitzgeraldryan21@gmail.com' && request.auth.token.email_verified == true;
     }
